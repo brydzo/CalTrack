@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CalTrack</title>
+  <meta name="theme-color" content="#10b981" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { darkMode: 'class' };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body { -webkit-tap-highlight-color: transparent; }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col max-w-md mx-auto relative">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-20 bg-slate-50/90 dark:bg-slate-950/90 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <div class="w-7 h-7 rounded-lg bg-emerald-500 flex items-center justify-center text-white font-bold text-sm">C</div>
+      <h1 class="font-bold text-lg tracking-tight">CalTrack</h1>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="goalBtn" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700">
+        Goal: <span id="goalLabel">2000</span>
+      </button>
+      <button id="themeBtn" aria-label="Toggle theme" class="p-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-sm">🌙</button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 p-4 pb-24 space-y-4">
+
+    <!-- TODAY TAB -->
+    <section id="tab-today" class="space-y-4">
+      <div class="flex items-center justify-between bg-white dark:bg-slate-900 rounded-2xl p-2 border border-slate-200 dark:border-slate-800">
+        <button id="prevDay" class="px-3 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 font-bold">‹</button>
+        <input id="datePicker" type="date" class="bg-transparent text-sm font-semibold text-center outline-none" />
+        <button id="nextDay" class="px-3 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 font-bold">›</button>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 space-y-3">
+        <div class="flex items-baseline justify-between">
+          <div>
+            <div class="text-3xl font-extrabold tabular-nums"><span id="todayTotal">0</span> <span class="text-sm font-medium text-slate-500">kcal</span></div>
+            <div id="remainingText" class="text-xs text-slate-500 mt-0.5">2000 kcal left</div>
+          </div>
+          <div id="pctText" class="text-sm font-semibold text-emerald-500">0%</div>
+        </div>
+        <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div id="progressBar" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div id="logList" class="space-y-2"></div>
+      <div id="emptyLog" class="hidden text-center py-10 text-sm text-slate-500">
+        Nothing logged yet. Tap <span class="font-bold text-emerald-500">+</span> to add food.
+      </div>
+    </section>
+
+    <!-- PRODUCTS TAB -->
+    <section id="tab-products" class="hidden space-y-3">
+      <div class="flex gap-2">
+        <input id="productSearch" type="search" placeholder="Search products..." class="flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-sm outline-none focus:border-emerald-500" />
+        <button id="scanBtn" class="px-3 py-2 rounded-xl bg-emerald-500 text-white text-sm font-semibold shrink-0">Scan</button>
+      </div>
+      <button id="newProductBtn" class="w-full py-2.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-300 hover:border-emerald-500">
+        + Add Product Manually
+      </button>
+      <div id="productList" class="space-y-2"></div>
+    </section>
+
+    <!-- STATS TAB -->
+    <section id="tab-stats" class="hidden space-y-4">
+      <div class="flex bg-slate-200 dark:bg-slate-900 p-1 rounded-xl">
+        <button id="statsMonthBtn" class="flex-1 py-1.5 rounded-lg text-sm font-semibold bg-white dark:bg-slate-800 shadow-sm">Month</button>
+        <button id="statsYearBtn" class="flex-1 py-1.5 rounded-lg text-sm font-semibold text-slate-500">Year</button>
+      </div>
+
+      <div class="flex items-center justify-between px-1">
+        <button id="statsPrev" class="px-3 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 font-bold">‹</button>
+        <div id="statsLabel" class="font-semibold text-sm"></div>
+        <button id="statsNext" class="px-3 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 font-bold">›</button>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 border border-slate-200 dark:border-slate-800">
+        <canvas id="statsChart" height="220"></canvas>
+      </div>
+
+ 
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 border border-slate-200 dark:border-slate-800 flex gap-2">
+        <button id="exportBtn" class="flex-1 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-semibold">Export Backup</button>
+        <label class="flex-1 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-semibold text-center cursor-pointer">
+          Import Backup
+          <input id="importInput" type="file" accept="application/json" class="hidden" />
+        </label>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Floating Action Button (Today tab) -->
+  <button id="fab" class="fixed bottom-20 right-5 w-14 h-14 rounded-full bg-emerald-500 text-white text-3xl font-light shadow-lg flex items-center justify-center z-20 active:scale-95 transition">
+    +
+  </button>
+
+  <!-- Bottom Navigation -->
+  <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 flex safe-bottom z-20">
+    <button data-tab="today" class="nav-btn flex-1 py-3 text-xs font-semibold text-emerald-500">Today</button>
+    <button data-tab="products" class="nav-btn flex-1 py-3 text-xs font-semibold text-slate-500">Products</button>
+    <button data-tab="stats" class="nav-btn flex-1 py-3 text-xs font-semibold text-slate-500">Stats</button>
+  </nav>
+
+<!-- Modal: Log Food -->
+  <div id="logModal" class="hidden fixed inset-0 bg-black/60 z-30 flex items-end justify-center">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl p-5 space-y-4 max-h-[88vh] flex flex-col">
+      <div class="flex justify-between items-center">
+        <h2 class="font-bold text-base">Log Food</h2>
+        <button data-close="logModal" class="text-slate-400 text-xl leading-none">&times;</button>
+      </div>
+
+      <div id="topProductsWrap" class="space-y-2 hidden">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Top 20 (Tap to toggle)</span>
+          <button id="clearSelectedBtn" type="button" class="text-[11px] text-slate-400 hover:text-rose-400">Clear</button>
+        </div>
+        <div id="topProductsList" class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1"></div>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="logProductSelect" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Add another product</label>
+        <select id="logProductSelect" class="w-full bg-slate-100 dark:bg-slate-800 rounded-xl px-3 py-2 text-sm outline-none"></select>
+      </div>
+
+      <div id="selectedQueue" class="space-y-2 overflow-y-auto flex-1 min-h-[84px] max-h-56 pr-1"></div>
+
+      <div class="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div class="text-sm">
+          <span class="text-slate-500">Total:</span>
+          <span id="logPreview" class="font-bold text-emerald-500 tabular-nums ml-1">0 kcal</span>
+        </div>
+        <button id="saveLogBtn" type="button" class="px-5 py-3 rounded-xl bg-emerald-500 disabled:opacity-40 text-white font-semibold text-sm">
+          Add (<span id="selectedCount">0</span>)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Add/Edit Product -->
+  <div id="productModal" class="hidden fixed inset-0 bg-black/60 z-30 flex items-end justify-center">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl p-5 space-y-4">
+      <div class="flex justify-between items-center">
+        <h2 id="productModalTitle" class="font-bold text-base">Add Product</h2>
+        <button data-close="productModal" class="text-slate-400 text-xl leading-none">&times;</button>
+      </div>
+      <div class="space-y-3">
+        <input id="prodName" type="text" placeholder="Product name" class="w-full bg-slate-100 dark:bg-slate-800 rounded-xl px-3 py-2.5 text-sm outline-none" />
+        <input id="prodKcal" type="number" inputmode="decimal" placeholder="Calories per 100g" class="w-full bg-slate-100 dark:bg-slate-800 rounded-xl px-3 py-2.5 text-sm outline-none" />
+        <button id="saveProductBtn" class="w-full py-3 rounded-xl bg-emerald-500 text-white font-semibold text-sm">Save Product</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Barcode Scanner -->
+  <div id="scanModal" class="hidden fixed inset-0 bg-black/80 z-40 flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl p-4 space-y-3">
+      <div class="flex justify-between items-center">
+        <h2 class="font-bold text-sm">Scan Barcode</h2>
+        <button id="closeScanBtn" class="text-slate-400 text-xl leading-none">&times;</button>
+      </div>
+      <div id="reader" class="rounded-xl overflow-hidden bg-black"></div>
+      <div id="scanStatus" class="text-xs text-center text-slate-500">Point camera at a food barcode</div>
+    </div>
+  </div>
+
+  <script>
+    // ---------- State ----------
+    const STORE_KEY = 'caltrack_data_v1';
+    const defaultData = {
+      goal: 2000,
+      theme: 'dark',
+      products: [
+        { id: 'p1', name: 'Oats', kcal100: 389 },
+        { id: 'p2', name: 'Chicken Breast', kcal100: 165 },
+        { id: 'p3', name: 'Banana', kcal100: 89 }
+      ],
+      logs: {} // { "YYYY-MM-DD": [{ id, name, grams, kcal }] }
+    };
+
+    let state = loadState();
+    let currentDate = todayISO();
+    let editingProductId = null;
+    let statsMode = 'month';
+    let statsCursor = new Date();
+    let chartInstance = null;
+    let html5Qr = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORE_KEY);
+        return raw ? { ...defaultData, ...JSON.parse(raw) } : structuredClone(defaultData);
+      } catch {
+        return structuredClone(defaultData);
+      }
+    }
+    function saveState() {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    }
+    function todayISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function shiftDate(iso, days) {
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(y, m - 1, d + days);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+
+    // ---------- Theme ----------
+    function applyTheme() {
+      document.documentElement.classList.toggle('dark', state.theme === 'dark');
+      document.getElementById('themeBtn').textContent = state.theme === 'dark' ? '☀️' : '🌙';
+    }
+    document.getElementById('themeBtn').onclick = () => {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      saveState();
+      applyTheme();
+      if (!document.getElementById('tab-stats').classList.contains('hidden')) renderStats();
+    };
+    applyTheme();
+
+    // ---------- Goal ----------
+    document.getElementById('goalBtn').onclick = () => {
+      const val = prompt('Daily calorie goal (kcal):', state.goal);
+      const num = parseInt(val, 10);
+      if (num > 0) {
+        state.goal = num;
+        saveState();
+        renderToday();
+        if (!document.getElementById('tab-stats').classList.contains('hidden')) renderStats();
+      }
+    };
+
+    // ---------- Navigation ----------
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.onclick = () => {
+        const tab = btn.dataset.tab;
+        ['today', 'products', 'stats'].forEach(t => {
+          document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+        });
+        document.querySelectorAll('.nav-btn').forEach(b => {
+          b.classList.toggle('text-emerald-500', b.dataset.tab === tab);
+          b.classList.toggle('text-slate-500', b.dataset.tab !== tab);
+        });
+        document.getElementById('fab').classList.toggle('hidden', tab !== 'today');
+        if (tab === 'today') renderToday();
+        if (tab === 'products') renderProducts();
+        if (tab === 'stats') renderStats();
+      };
+    });
+
+    // ---------- Modal Helpers ----------
+    document.querySelectorAll('[data-close]').forEach(btn => {
+      btn.onclick = () => document.getElementById(btn.dataset.close).classList.add('hidden');
+    });
+
+    // ---------- Today Tab ----------
+    const datePicker = document.getElementById('datePicker');
+    datePicker.value = currentDate;
+    datePicker.onchange = () => { currentDate = datePicker.value || todayISO(); renderToday(); };
+    document.getElementById('prevDay').onclick = () => { currentDate = shiftDate(currentDate, -1); renderToday(); };
+    document.getElementById('nextDay').onclick = () => { currentDate = shiftDate(currentDate, 1); renderToday(); };
+
+    function renderToday() {
+      datePicker.value = currentDate;
+      document.getElementById('goalLabel').textContent = state.goal;
+      const entries = state.logs[currentDate] || [];
+      const total = Math.round(entries.reduce((s, e) => s + e.kcal, 0));
+      const rem = state.goal - total;
+      const pct = Math.min(100, Math.round((total / state.goal) * 100));
+
+      document.getElementById('todayTotal').textContent = total;
+      document.getElementById('remainingText').textContent = rem >= 0 ? `${rem} kcal left` : `${Math.abs(rem)} kcal over`;
+      document.getElementById('pctText').textContent = `${Math.round((total / state.goal) * 100)}%`;
+      const bar = document.getElementById('progressBar');
+      bar.style.width = `${pct}%`;
+      bar.className = `h-full rounded-full transition-all duration-300 ${total > state.goal ? 'bg-rose-500' : 'bg-emerald-500'}`;
+
+      const list = document.getElementById('logList');
+      list.innerHTML = '';
+      document.getElementById('emptyLog').classList.toggle('hidden', entries.length > 0);
+
+      entries.forEach(entry => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between bg-white dark:bg-slate-900 rounded-xl px-4 py-3 border border-slate-200 dark:border-slate-800';
+        row.innerHTML = `
+          <div>
+            <div class="font-semibold text-sm">${entry.name}</div>
+            <div class="text-xs text-slate-500">${entry.grams}g</div>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="font-bold text-sm tabular-nums">${Math.round(entry.kcal)} kcal</span>
+            <button class="text-slate-400 hover:text-rose-500 text-lg leading-none" aria-label="Delete">&times;</button>
+          </div>
+        `;
+        row.querySelector('button').onclick = () => {
+          state.logs[currentDate] = state.logs[currentDate].filter(x => x.id !== entry.id);
+          saveState();
+          renderToday();
+        };
+        list.appendChild(row);
+      });
+    }
+
+// ---------- Log Modal ----------
+// ---------- Log Modal ----------
+    const logSelect = document.getElementById('logProductSelect');
+    const logPreview = document.getElementById('logPreview');
+    const selectedCountEl = document.getElementById('selectedCount');
+    const selectedQueueEl = document.getElementById('selectedQueue');
+    const topProductsWrap = document.getElementById('topProductsWrap');
+    const topProductsList = document.getElementById('topProductsList');
+    const saveLogBtn = document.getElementById('saveLogBtn');
+
+    // productId -> grams
+    let selectedQueue = new Map();
+
+    function getProductUsageCounts() {
+      const counts = {};
+      Object.values(state.logs).forEach(dayEntries => {
+        dayEntries.forEach(entry => {
+          counts[entry.name] = (counts[entry.name] || 0) + 1;
+        });
+      });
+      return counts;
+    }
+
+    function getLastGramsForProduct(productName) {
+      const dates = Object.keys(state.logs).sort().reverse();
+      for (const iso of dates) {
+        const entries = state.logs[iso] || [];
+        for (let i = entries.length - 1; i >= 0; i--) {
+          if (entries[i].name === productName && entries[i].grams > 0) {
+            return entries[i].grams;
+          }
+        }
+      }
+      return 100;
+    }
+
+    function getTopProducts(limit = 20) {
+      const counts = getProductUsageCounts();
+      return [...state.products]
+        .map(p => ({ ...p, count: counts[p.name] || 0 }))
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+        .slice(0, limit);
+    }
+
+    function toggleProductInQueue(productId) {
+      const p = state.products.find(x => x.id === productId);
+      if (!p) return;
+      if (selectedQueue.has(productId)) {
+        selectedQueue.delete(productId);
+      } else {
+        selectedQueue.set(productId, getLastGramsForProduct(p.name));
+      }
+      renderQueueUI();
+    }
+
+    function renderTopChips(topList) {
+      topProductsList.innerHTML = '';
+      topProductsWrap.classList.toggle('hidden', topList.length === 0);
+
+      topList.forEach(p => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        const isSelected = selectedQueue.has(p.id);
+        chip.className = `px-2.5 py-1.5 rounded-lg text-xs font-medium transition border ${
+          isSelected
+            ? 'bg-emerald-500 text-white border-emerald-500'
+            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-500'
+        }`;
+        chip.textContent = p.count > 0 ? `${p.name} (${p.count})` : p.name;
+        chip.onclick = () => toggleProductInQueue(p.id);
+        topProductsList.appendChild(chip);
+      });
+    }
+
+    function updateTotalPreview() {
+      let totalKcal = 0;
+      let validCount = 0;
+
+      selectedQueue.forEach((grams, id) => {
+        const p = state.products.find(x => x.id === id);
+        const g = parseFloat(grams);
+        if (p && g > 0) {
+          totalKcal += (p.kcal100 * g) / 100;
+          validCount++;
+        }
+      });
+
+      logPreview.textContent = `${Math.round(totalKcal)} kcal`;
+      selectedCountEl.textContent = String(validCount);
+      saveLogBtn.disabled = validCount === 0;
+    }
+
+    function renderQueueUI() {
+      renderTopChips(getTopProducts(20));
+      selectedQueueEl.innerHTML = '';
+
+      if (selectedQueue.size === 0) {
+        selectedQueueEl.innerHTML = '<div class="text-xs text-slate-500 text-center py-6">Tap Top 20 chips or pick from the dropdown to build a batch.</div>';
+        updateTotalPreview();
+        return;
+      }
+
+      selectedQueue.forEach((grams, id) => {
+        const p = state.products.find(x => x.id === id);
+        if (!p) return;
+
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-2 bg-slate-100 dark:bg-slate-800/80 rounded-xl px-3 py-2';
+        row.innerHTML = `
+          <div class="flex-1 min-w-0">
+            <div class="text-sm font-semibold truncate">${p.name}</div>
+            <div class="text-[11px] text-slate-500">${p.kcal100} kcal/100g</div>
+          </div>
+          <input type="number" inputmode="decimal" value="${grams}" min="1" class="w-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-sm text-right outline-none" />
+          <span class="text-xs font-bold text-emerald-500 w-16 text-right tabular-nums row-kcal">0</span>
+          <button type="button" class="text-slate-400 hover:text-rose-500 text-lg leading-none px-1" aria-label="Remove">&times;</button>
+        `;
+
+        const input = row.querySelector('input');
+        const rowKcal = row.querySelector('.row-kcal');
+        const refreshRow = () => {
+          const g = parseFloat(input.value) || 0;
+          selectedQueue.set(id, input.value);
+          rowKcal.textContent = `${Math.round((p.kcal100 * g) / 100)} kcal`;
+          updateTotalPreview();
+        };
+        refreshRow();
+
+        input.oninput = refreshRow;
+        row.querySelector('button').onclick = () => {
+          selectedQueue.delete(id);
+          renderQueueUI();
+        };
+
+        selectedQueueEl.appendChild(row);
+      });
+
+      updateTotalPreview();
+    }
+
+    logSelect.onchange = () => {
+      if (!logSelect.value) return;
+      toggleProductInQueue(logSelect.value);
+      logSelect.value = '';
+    };
+
+    document.getElementById('clearSelectedBtn').onclick = () => {
+      selectedQueue.clear();
+      renderQueueUI();
+    };
+
+    document.getElementById('fab').onclick = () => {
+      if (state.products.length === 0) {
+        alert('Add a product in the Products tab first.');
+        return;
+      }
+      const counts = getProductUsageCounts();
+      const sortedAll = [...state.products].sort(
+        (a, b) => (counts[b.name] || 0) - (counts[a.name] || 0) || a.name.localeCompare(b.name)
+      );
+      logSelect.innerHTML =
+        '<option value="">Choose a product to add...</option>' +
+        sortedAll.map(p => `<option value="${p.id}">${p.name} (${p.kcal100} kcal/100g)</option>`).join('');
+      logSelect.value = '';
+
+      selectedQueue = new Map();
+      renderQueueUI();
+      document.getElementById('logModal').classList.remove('hidden');
+    };
+
+    saveLogBtn.onclick = () => {
+      if (selectedQueue.size === 0) return;
+      if (!state.logs[currentDate]) state.logs[currentDate] = [];
+
+      let added = 0;
+      selectedQueue.forEach((grams, id) => {
+        const p = state.products.find(x => x.id === id);
+        const g = parseFloat(grams);
+        if (!p || !(g > 0)) return;
+        state.logs[currentDate].push({
+          id: `l${Date.now()}_${added++}`,
+          name: p.name,
+          grams: g,
+          kcal: (p.kcal100 * g) / 100
+        });
+      });
+
+      if (added === 0) return;
+      saveState();
+      selectedQueue.clear();
+      document.getElementById('logModal').classList.add('hidden');
+      renderToday();
+    };
+
+    // ---------- Products Tab ----------
+    document.getElementById('productSearch').oninput = renderProducts;
+    document.getElementById('newProductBtn').onclick = () => openProductModal(null);
+
+    function openProductModal(prod, prefill = null) {
+      editingProductId = prod ? prod.id : null;
+      document.getElementById('productModalTitle').textContent = prod ? 'Edit Product' : 'Add Product';
+      document.getElementById('prodName').value = prod ? prod.name : (prefill?.name || '');
+      document.getElementById('prodKcal').value = prod ? prod.kcal100 : (prefill?.kcal100 ?? '');
+      document.getElementById('productModal').classList.remove('hidden');
+    }
+
+    document.getElementById('saveProductBtn').onclick = () => {
+      const name = document.getElementById('prodName').value.trim();
+      const kcal100 = parseFloat(document.getElementById('prodKcal').value);
+      if (!name || !(kcal100 >= 0)) return;
+      if (editingProductId) {
+        const p = state.products.find(x => x.id === editingProductId);
+        if (p) { p.name = name; p.kcal100 = kcal100; }
+      } else {
+        state.products.push({ id: 'p' + Date.now(), name, kcal100 });
+      }
+      saveState();
+      document.getElementById('productModal').classList.add('hidden');
+      renderProducts();
+    };
+
+    function renderProducts() {
+      const q = document.getElementById('productSearch').value.toLowerCase();
+      const list = document.getElementById('productList');
+      list.innerHTML = '';
+      state.products
+        .filter(p => p.name.toLowerCase().includes(q))
+        .forEach(p => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between bg-white dark:bg-slate-900 rounded-xl px-4 py-3 border border-slate-200 dark:border-slate-800';
+          row.innerHTML = `
+            <div>
+              <div class="font-semibold text-sm">${p.name}</div>
+              <div class="text-xs text-slate-500">${p.kcal100} kcal / 100g</div>
+            </div>
+            <div class="flex gap-2">
+              <button class="edit-btn text-xs px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-800">Edit</button>
+              <button class="del-btn text-xs px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-500">Del</button>
+            </div>
+          `;
+          row.querySelector('.edit-btn').onclick = () => openProductModal(p);
+          row.querySelector('.del-btn').onclick = () => {
+            state.products = state.products.filter(x => x.id !== p.id);
+            saveState();
+            renderProducts();
+          };
+          list.appendChild(row);
+        });
+    }
+
+    // ---------- Real Barcode Scanner (Open Food Facts) ----------
+    document.getElementById('scanBtn').onclick = async () => {
+      document.getElementById('scanModal').classList.remove('hidden');
+      document.getElementById('scanStatus').textContent = 'Starting camera...';
+      html5Qr = new Html5Qrcode('reader');
+      try {
+        await html5Qr.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 250, height: 120 } },
+          async (code) => {
+            await stopScanner();
+            document.getElementById('scanStatus').textContent = `Looking up ${code}...`;
+            try {
+              const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json`);
+              const data = await res.json();
+              document.getElementById('scanModal').classList.add('hidden');
+              if (data.status === 1 && data.product) {
+                const name = data.product.product_name || 'Scanned product';
+                const kcal100 = Math.round(data.product.nutriments?.['energy-kcal_100g'] || 0);
+                openProductModal(null, { name, kcal100 });
+              } else {
+                alert('Product not found in Open Food Facts. You can enter it manually.');
+                openProductModal(null);
+              }
+            } catch {
+              document.getElementById('scanModal').classList.add('hidden');
+              alert('Network error while looking up barcode.');
+            }
+          }
+        );
+        document.getElementById('scanStatus').textContent = 'Point camera at a food barcode';
+      } catch {
+        document.getElementById('scanStatus').textContent = 'Camera access denied or unavailable.';
+      }
+    };
+
+    async function stopScanner() {
+      if (html5Qr) {
+        try { await html5Qr.stop(); } catch {}
+        html5Qr.clear();
+        html5Qr = null;
+      }
+    }
+    document.getElementById('closeScanBtn').onclick = async () => {
+      await stopScanner();
+      document.getElementById('scanModal').classList.add('hidden');
+    };
+
+    // ---------- Stats Tab ----------
+    document.getElementById('statsMonthBtn').onclick = () => {
+      statsMode = 'month';
+      document.getElementById('statsMonthBtn').className = 'flex-1 py-1.5 rounded-lg text-sm font-semibold bg-white dark:bg-slate-800 shadow-sm';
+      document.getElementById('statsYearBtn').className = 'flex-1 py-1.5 rounded-lg text-sm font-semibold text-slate-500';
+      renderStats();
+    };
+    document.getElementById('statsYearBtn').onclick = () => {
+      statsMode = 'year';
+      document.getElementById('statsYearBtn').className = 'flex-1 py-1.5 rounded-lg text-sm font-semibold bg-white dark:bg-slate-800 shadow-sm';
+      document.getElementById('statsMonthBtn').className = 'flex-1 py-1.5 rounded-lg text-sm font-semibold text-slate-500';
+      renderStats();
+    };
+    document.getElementById('statsPrev').onclick = () => {
+      if (statsMode === 'month') statsCursor.setMonth(statsCursor.getMonth() - 1);
+      else statsCursor.setFullYear(statsCursor.getFullYear() - 1);
+      renderStats();
+    };
+    document.getElementById('statsNext').onclick = () => {
+      if (statsMode === 'month') statsCursor.setMonth(statsCursor.getMonth() + 1);
+      else statsCursor.setFullYear(statsCursor.getFullYear() + 1);
+      renderStats();
+    };
+
+    function dayTotal(iso) {
+      return Math.round((state.logs[iso] || []).reduce((s, e) => s + e.kcal, 0));
+    }
+
+    function renderStats() {
+      const y = statsCursor.getFullYear();
+      const m = statsCursor.getMonth();
+      let labels = [];
+      let values = [];
+
+      if (statsMode === 'month') {
+        document.getElementById('statsLabel').textContent = statsCursor.toLocaleString('en', { month: 'long', year: 'numeric' });
+        const days = new Date(y, m + 1, 0).getDate();
+        for (let d = 1; d <= days; d++) {
+          labels.push(String(d));
+          const iso = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          values.push(dayTotal(iso));
+        }
+      } else {
+        document.getElementById('statsLabel').textContent = String(y);
+        for (let mo = 0; mo < 12; mo++) {
+          labels.push(new Date(y, mo, 1).toLocaleString('en', { month: 'short' }));
+          const prefix = `${y}-${String(mo + 1).padStart(2, '0')}-`;
+          const tracked = Object.keys(state.logs).filter(k => k.startsWith(prefix)).map(dayTotal).filter(v => v > 0);
+          values.push(tracked.length ? Math.round(tracked.reduce((a, b) => a + b, 0) / tracked.length) : 0);
+        }
+      }
+
+      const nonZero = values.filter(v => v > 0);
+ 
+
+      const isDark = state.theme === 'dark';
+      const ctx = document.getElementById('statsChart').getContext('2d');
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'kcal',
+              data: values,
+              backgroundColor: values.map(v => v > state.goal ? '#f43f5e' : '#10b981'),
+              borderRadius: 4
+            },
+            {
+              label: 'Goal',
+              data: labels.map(() => state.goal),
+              type: 'line',
+              borderColor: isDark ? '#94a3b8' : '#475569',
+              borderWidth: 1.5,
+              borderDash: [4, 4],
+              pointRadius: 0
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: isDark ? '#94a3b8' : '#64748b', font: { size: 9 } }, grid: { display: false } },
+            y: { ticks: { color: isDark ? '#94a3b8' : '#64748b', font: { size: 10 } }, grid: { color: isDark ? '#1e293b' : '#e2e8f0' } }
+          }
+        }
+      });
+    }
+
+    // ---------- Export / Import Backup ----------
+    document.getElementById('exportBtn').onclick = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `caltrack-backup-${todayISO()}.json`;
+      a.click();
+    };
+    document.getElementById('importInput').onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          state = { ...defaultData, ...JSON.parse(reader.result) };
+          saveState();
+          applyTheme();
+          renderToday();
+          alert('Backup restored!');
+        } catch {
+          alert('Invalid backup file.');
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    // ---------- Service Worker ----------
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    renderToday();
+  </script>
+</body>
+</html>
