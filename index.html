@@ -118,6 +118,16 @@
   </nav>
 
 <!-- Modal: Log Food -->
+<div class="flex justify-between items-center">
+        <h2 class="font-bold text-base">Log Food</h2>
+        <div class="flex items-center gap-3">
+          <button id="logScanBtn" type="button" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25">
+            Scan
+          </button>
+          <button data-close="logModal" class="text-slate-400 text-xl leading-none">&times;</button>
+        </div>
+      </div>
+
   <div id="logModal" class="hidden fixed inset-0 bg-black/60 z-30 flex items-end justify-center">
     <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl p-5 space-y-4 max-h-[88vh] flex flex-col">
       <div class="flex justify-between items-center">
@@ -516,11 +526,12 @@
     document.getElementById('productSearch').oninput = renderProducts;
     document.getElementById('newProductBtn').onclick = () => openProductModal(null);
 
-    function openProductModal(prod, prefill = null) {
+function openProductModal(prod, prefill = null) {
       editingProductId = prod ? prod.id : null;
       document.getElementById('productModalTitle').textContent = prod ? 'Edit Product' : 'Add Product';
       document.getElementById('prodName').value = prod ? prod.name : (prefill?.name || '');
       document.getElementById('prodKcal').value = prod ? prod.kcal100 : (prefill?.kcal100 ?? '');
+      document.getElementById('productModal').dataset.brand = prod ? (prod.brand || '') : (prefill?.brand || '');
       document.getElementById('productModal').classList.remove('hidden');
     }
 
@@ -551,7 +562,7 @@
           row.innerHTML = `
             <div>
               <div class="font-semibold text-sm">${p.name}</div>
-              <div class="text-xs text-slate-500">${p.kcal100} kcal / 100g</div>
+              <div class="text-xs text-slate-500">${p.kcal100} kcal / 100g${p.brand ? ` · ${p.brand}` : ''}</div>
             </div>
             <div class="flex gap-2">
               <button class="edit-btn text-xs px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-800">Edit</button>
@@ -569,7 +580,11 @@
     }
 
     // ---------- Real Barcode Scanner (Open Food Facts) ----------
-    document.getElementById('scanBtn').onclick = async () => {
+// ---------- Real Barcode Scanner (Open Food Facts) ----------
+    let scanReturnToLog = false;
+
+    async function startBarcodeScan(fromLogModal = false) {
+      scanReturnToLog = fromLogModal;
       document.getElementById('scanModal').classList.remove('hidden');
       document.getElementById('scanStatus').textContent = 'Starting camera...';
       html5Qr = new Html5Qrcode('reader');
@@ -585,9 +600,35 @@
               const data = await res.json();
               document.getElementById('scanModal').classList.add('hidden');
               if (data.status === 1 && data.product) {
-                const name = data.product.product_name || 'Scanned product';
+                const rawName = (data.product.product_name || 'Scanned product').trim();
+                const brand = (data.product.brands || '').split(',')[0].trim();
+                const displayName = brand ? `${rawName} (${brand})` : rawName;
                 const kcal100 = Math.round(data.product.nutriments?.['energy-kcal_100g'] || 0);
-                openProductModal(null, { name, kcal100 });
+
+                if (scanReturnToLog) {
+                  let existing = state.products.find(
+                    p => p.name.toLowerCase() === displayName.toLowerCase()
+                  );
+                  if (!existing) {
+                    existing = { id: 'p' + Date.now(), name: displayName, kcal100, brand };
+                    state.products.push(existing);
+                    saveState();
+                  }
+                  if (!selectedQueue.has(existing.id)) {
+                    selectedQueue.set(existing.id, getLastGramsForProduct(existing.name));
+                  }
+                  const counts = getProductUsageCounts();
+                  const sortedAll = [...state.products].sort(
+                    (a, b) => (counts[b.name] || 0) - (counts[a.name] || 0) || a.name.localeCompare(b.name)
+                  );
+                  logSelect.innerHTML =
+                    '<option value="">Choose a product to add...</option>' +
+                    sortedAll.map(p => `<option value="${p.id}">${p.name} (${p.kcal100} kcal/100g)</option>`).join('');
+                  renderQueueUI();
+                  document.getElementById('logModal').classList.remove('hidden');
+                } else {
+                  openProductModal(null, { name: displayName, kcal100, brand });
+                }
               } else {
                 alert('Product not found in Open Food Facts. You can enter it manually.');
                 openProductModal(null);
@@ -602,18 +643,12 @@
       } catch {
         document.getElementById('scanStatus').textContent = 'Camera access denied or unavailable.';
       }
-    };
-
-    async function stopScanner() {
-      if (html5Qr) {
-        try { await html5Qr.stop(); } catch {}
-        html5Qr.clear();
-        html5Qr = null;
-      }
     }
-    document.getElementById('closeScanBtn').onclick = async () => {
-      await stopScanner();
-      document.getElementById('scanModal').classList.add('hidden');
+
+    document.getElementById('scanBtn').onclick = () => startBarcodeScan(false);
+    document.getElementById('logScanBtn').onclick = () => {
+      document.getElementById('logModal').classList.add('hidden');
+      startBarcodeScan(true);
     };
 
     // ---------- Stats Tab ----------
