@@ -1,4 +1,4 @@
-const CACHE_NAME = 'caltrack-v1';
+const CACHE_NAME = 'caltrack-v2';
 const ASSETS = [
   './',
   './index.html',
